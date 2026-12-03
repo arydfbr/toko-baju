@@ -186,7 +186,7 @@ fetch("/api/store").then((r) => r.json()).then(({ config: c, variants, preorder:
   if (po && po.open) {
     document.getElementById("preorder").classList.remove("hidden");
     document.getElementById("poName").textContent = po.productName;
-    document.getElementById("poText").innerHTML = `Warna ${esc(po.color.toLowerCase())}, ukuran ${esc(po.sizes[0])}–${esc(po.sizes[po.sizes.length - 1])}, <b>${rp(po.price)}</b>. Bayar lunas di depan, dikirim <b>${esc(po.shipEstimate)}</b>.`;
+    document.getElementById("poText").innerHTML = `Warna ${esc(po.color.toLowerCase())}, ukuran ${esc(po.sizes[0])}–${esc(po.sizes[po.sizes.length - 1])}, <b>${rp(po.price)}</b>. Bayar lunas paling lambat saat PO ditutup, dikirim <b>${esc(po.shipEstimate)}</b>.`;
     document.getElementById("poSizes").innerHTML = po.sizes.map((sz) => `<a class="chip ok" href="/pesan?po&ukuran=${encodeURIComponent(sz)}"><b>${esc(sz)}</b><small>PO</small></a>`).join("");
     const end = Date.parse(po.closeAt);
     document.getElementById("poClose").textContent = new Date(end).toLocaleString("id-ID", { dateStyle:"long", timeStyle:"short", timeZone:"Asia/Jakarta" }) + " WIB";

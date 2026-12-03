@@ -48,7 +48,9 @@ export async function onRequestPost({ request, env }) {
   const total = subtotal + ship.cost + uniqueCode;
   const code = genCode();
   const now = Date.now();
-  const expiresAt = now + CONFIG.payHours * 3600 * 1000;
+  // Pesanan PO wajib lunas paling lambat saat PO ditutup (tidak melewati closeAt)
+  let expiresAt = now + CONFIG.payHours * 3600 * 1000;
+  if (hasPO) expiresAt = Math.min(expiresAt, Date.parse(CONFIG.preorder.closeAt));
 
   // Satu transaksi: potong stok (gagal jika jadi minus) + simpan pesanan
   const stmts = ids.map((id) =>

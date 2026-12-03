@@ -191,7 +191,7 @@ function renderShop() {
   $("psurcharge").textContent = po ? `Ukuran ${po.sizes[0]}–${po.sizes[po.sizes.length - 1]}, harga sama semua ukuran` : extras.length ? "Ukuran " + extras.map(([sz, n]) => `${sz} +${rp(n)}`).join(" · ") : "";
   $("poInfo").classList.toggle("hidden", !po);
   if (po) $("poInfo").innerHTML = po.open
-    ? `<b>Pre-order dibuka sampai ${esc(poClose())}.</b> Bayar lunas di depan. Kaos diproduksi setelah PO ditutup dan dikirim <b>${esc(po.shipEstimate)}</b>.`
+    ? `<b>Pre-order dibuka sampai ${esc(poClose())}.</b> Pembayaran lunas paling lambat di jam yang sama (maksimal 24 jam setelah pesan); yang belum bayar saat PO ditutup otomatis batal. Kaos diproduksi setelah PO ditutup dan dikirim <b>${esc(po.shipEstimate)}</b>.`
     : `<b>Pre-order sudah ditutup</b> (${esc(poClose())}). Pantau Instagram ABG Siniar untuk info batch berikutnya.`;
   $("pdesc").textContent = P.description;
   const sc = P.sizeChart;
