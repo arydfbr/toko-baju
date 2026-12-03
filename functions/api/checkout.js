@@ -23,7 +23,8 @@ export async function onRequestPost({ request, env }) {
   }
   const ids = Object.keys(qtyById);
   if (!ids.length) return json({ error: "Keranjang masih kosong." }, 400);
-  if (ids.some((id) => qtyById[id] > CONFIG.maxQtyPerVariant))
+  // batas per varian hanya untuk ready stock; pre-order tidak dibatasi
+  if (ids.some((id) => !isPO(id) && qtyById[id] > CONFIG.maxQtyPerVariant))
     return json({ error: `Maksimal ${CONFIG.maxQtyPerVariant} pcs per varian.` }, 400);
 
   // Pre-order: tidak boleh dicampur dengan ready stock, dan hanya selama PO dibuka

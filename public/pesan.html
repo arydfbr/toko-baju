@@ -273,7 +273,7 @@ document.addEventListener("click", (e) => {
   if (rm) { S.cart.splice(Number(rm.dataset.rm), 1); saveCart(); renderShop(); }
 });
 $("minus").onclick = () => { S.qty = Math.max(1, S.qty - 1); $("qty").textContent = S.qty; };
-$("plus").onclick = () => { S.qty = Math.min(S.config.maxQtyPerVariant, S.qty + 1); $("qty").textContent = S.qty; };
+$("plus").onclick = () => { S.qty = S.mode === "po" ? S.qty + 1 : Math.min(S.config.maxQtyPerVariant, S.qty + 1); $("qty").textContent = S.qty; };
 $("shipping").onchange = renderCart;
 
 $("add").onclick = () => {
@@ -288,7 +288,7 @@ $("add").onclick = () => {
   }
   const want = inCart(v.id) + S.qty;
   if (want > stockOf(v)) { $("addErr").textContent = `Stok ${v.color} ${v.size} tinggal ${v.stock}.`; return; }
-  if (want > S.config.maxQtyPerVariant) { $("addErr").textContent = `Maksimal ${S.config.maxQtyPerVariant} pcs per varian.`; return; }
+  if (!isPOId(v.id) && want > S.config.maxQtyPerVariant) { $("addErr").textContent = `Maksimal ${S.config.maxQtyPerVariant} pcs per varian.`; return; }
   const ex = S.cart.find((c) => c.id === v.id);
   ex ? (ex.qty += S.qty) : S.cart.push({ id: v.id, qty: S.qty });
   saveCart(); S.qty = 1; renderShop();
