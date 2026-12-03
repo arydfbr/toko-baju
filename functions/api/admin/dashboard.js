@@ -1,14 +1,15 @@
-import { CONFIG, json, releaseExpired } from "../../../lib/shared.js";
+import { CONFIG, json, releaseExpired, ensurePOVariants } from "../../../lib/shared.js";
 
 // GET /api/admin/dashboard — pesanan, stok, dan rekap penjualan
 export async function onRequestGet({ env }) {
   const db = env.DB;
   await releaseExpired(db);
+  if (CONFIG.preorder?.enabled) await ensurePOVariants(db);
 
   const [orders, items, variants, sales, totals] = await db.batch([
     db.prepare("SELECT * FROM orders ORDER BY created_at DESC LIMIT 300"),
     db.prepare(
-      `SELECT i.order_id, v.color, v.size, i.qty FROM order_items i JOIN variants v ON v.id = i.variant_id
+      `SELECT i.order_id, i.variant_id, v.color, v.size, i.qty FROM order_items i JOIN variants v ON v.id = i.variant_id
        WHERE i.order_id IN (SELECT id FROM orders ORDER BY created_at DESC LIMIT 300) ORDER BY v.sort`
     ),
     db.prepare("SELECT id, color, size, stock FROM variants ORDER BY sort"),

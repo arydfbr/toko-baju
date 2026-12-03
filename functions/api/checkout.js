@@ -1,4 +1,4 @@
-import { CONFIG, json, normPhone, genCode, releaseExpired, isCheckError, priceFor } from "../../lib/shared.js";
+import { CONFIG, json, normPhone, genCode, releaseExpired, isCheckError, priceForVariant, isPO, poOpen, ensurePOVariants } from "../../lib/shared.js";
 
 // POST /api/checkout — buat pesanan & kunci stok
 export async function onRequestPost({ request, env }) {
@@ -26,6 +26,13 @@ export async function onRequestPost({ request, env }) {
   if (ids.some((id) => qtyById[id] > CONFIG.maxQtyPerVariant))
     return json({ error: `Maksimal ${CONFIG.maxQtyPerVariant} pcs per varian.` }, 400);
 
+  // Pre-order: tidak boleh dicampur dengan ready stock, dan hanya selama PO dibuka
+  const hasPO = ids.some(isPO);
+  if (hasPO && ids.some((id) => !isPO(id)))
+    return json({ error: "Kaos pre-order dan ready stock harus dipesan terpisah. Hapus salah satunya dari keranjang." }, 400);
+  if (hasPO && !poOpen()) return json({ error: "Maaf, pre-order sudah ditutup." }, 400);
+  if (hasPO) await ensurePOVariants(db);
+
   const { results: known } = await db
     .prepare(`SELECT id, size FROM variants WHERE id IN (${ids.map(() => "?").join(",")})`)
     .bind(...ids)
@@ -34,8 +41,8 @@ export async function onRequestPost({ request, env }) {
 
   await releaseExpired(db);
 
-  // harga per pcs mengikuti ukuran (2XL/3XL lebih mahal), dihitung di server
-  const priceById = Object.fromEntries(known.map((v) => [v.id, priceFor(v.size)]));
+  // harga per pcs mengikuti ukuran (2XL/3XL lebih mahal) atau harga PO, dihitung di server
+  const priceById = Object.fromEntries(known.map((v) => [v.id, priceForVariant(v.id, v.size)]));
   const subtotal = ids.reduce((s, id) => s + qtyById[id] * priceById[id], 0);
   const uniqueCode = 1 + Math.floor(Math.random() * 299); // memudahkan mencocokkan transfer
   const total = subtotal + ship.cost + uniqueCode;

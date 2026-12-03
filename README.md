@@ -57,3 +57,7 @@ Kalau pembeli transfer setelah batas waktu, buka tab **Batal/Kedaluwarsa** → *
 - **Ongkir otomatis**: ganti daftar `shipping` dengan panggilan API Biteship/RajaOngkir di `checkout.js`.
 - **Upload bukti transfer**: simpan ke Cloudflare R2.
 - **Tambah ukuran/warna**: tambah baris di tabel `variants` dan warna di `COLOR_HEX` (index.html).
+
+## Pre-order (kaos lengan panjang)
+
+Diatur di `lib/shared.js` › `preorder` (nama, warna, ukuran, harga, `closeAt`, `shipEstimate`, foto, size chart). Varian PO (`lp-…`) dibuat otomatis di database, tanpa SQL manual, dan tidak memakai stok. Setelah `closeAt` lewat, PO otomatis tertutup. Pesanan PO tidak bisa digabung dengan ready stock. Jumlah yang perlu diproduksi per ukuran ada di admin › **Penjualan** › Rekap pre-order. Matikan fitur dengan `enabled: false`.

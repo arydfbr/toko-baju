@@ -60,6 +60,12 @@
   .sc-wrap tr:last-child td { border-bottom:0; }
   .sc-wrap tr.sel td { background:#fff1e6; }
   .hidden { display:none !important; }
+  .ptabs { display:flex; gap:8px; margin-bottom:14px; }
+  .ptab { flex:1; border:1.5px solid var(--line); background:#fff; border-radius:14px; padding:10px 12px; font:inherit; font-weight:700; font-size:14px; cursor:pointer; text-align:left; line-height:1.25; }
+  .ptab small { display:block; font-weight:600; font-size:12px; color:var(--muted); }
+  .ptab[aria-pressed="true"] { border-color:var(--ink); background:var(--ink); color:#fff; }
+  .ptab[aria-pressed="true"] small { color:#d9d6cf; }
+  .po-badge { display:inline-block; background:#141414; color:#fff; font-size:11px; font-weight:800; letter-spacing:.06em; padding:3px 8px; border-radius:6px; vertical-align:2px; }
   .notice { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:12px; font-size:14px; }
 </style>
 </head>
@@ -69,10 +75,12 @@
 
   <!-- ============ HALAMAN PRODUK ============ -->
   <section id="shop" class="hidden">
+    <div class="ptabs hidden" id="ptabs"></div>
     <div class="photo" id="photo"></div>
     <h1 id="pname"></h1>
     <div class="price" id="pprice"></div>
     <p class="muted" id="psurcharge" style="margin:4px 0 0"></p>
+    <div class="notice hidden" id="poInfo" style="margin-top:12px"></div>
     <p class="muted" id="pdesc"></p>
 
     <h2>Warna</h2>
@@ -127,7 +135,14 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<"
 const COLOR_HEX = { Putih: "#ffffff", Hitam: "#1a1a1a" };
 const shirt = (fill) => `<svg viewBox="0 0 200 200"><path d="M70 20 L40 30 L10 60 L30 85 L50 72 L50 185 L150 185 L150 72 L170 85 L190 60 L160 30 L130 20 C125 38 75 38 70 20 Z" fill="${fill}" stroke="#999" stroke-width="2"/></svg>`;
 
-let S = { config:null, variants:[], color:null, size:null, qty:1, cart:[] };
+const longShirt = (fill) => `<svg viewBox="0 0 200 200"><path d="M70 20 L40 30 L22 70 L8 160 L32 166 L50 92 L50 185 L150 185 L150 92 L168 166 L192 160 L178 70 L160 30 L130 20 C125 38 75 38 70 20 Z" fill="${fill}" stroke="#999" stroke-width="2"/></svg>`;
+
+let S = { config:null, variants:[], po:null, mode:"ready", color:null, size:null, qty:1, cart:[] };
+const allVariants = () => S.variants.concat(S.po ? S.po.variants : []);
+const isPOId = (id) => String(id).startsWith("lp-");
+const pool = () => (S.mode === "po" && S.po ? S.po.variants : S.variants);
+const stockOf = (v) => (isPOId(v.id) ? Infinity : v.stock);
+const poClose = () => new Date(S.po.closeAt).toLocaleString("id-ID", { dateStyle:"long", timeStyle:"short", timeZone:"Asia/Jakarta" }) + " WIB";
 try { S.cart = JSON.parse(localStorage.getItem("cart") || "[]"); } catch {}
 const saveCart = () => { try { localStorage.setItem("cart", JSON.stringify(S.cart)); } catch {} };
 
@@ -140,29 +155,46 @@ async function api(path, opts) {
 
 async function loadStore() {
   const d = await api("/api/store");
-  S.config = d.config; S.variants = d.variants;
-  // buang item keranjang yang variannya tidak ada
-  S.cart = S.cart.filter((c) => S.variants.some((v) => v.id === c.id));
-  if (!S.color) S.color = S.config.images && Object.keys(S.config.images)[0] || S.variants[0].color;
+  S.config = d.config; S.variants = d.variants; S.po = d.preorder || null;
+  // buang item keranjang yang variannya tidak ada (atau PO yang sudah ditutup)
+  S.cart = S.cart.filter((c) => allVariants().some((v) => v.id === c.id) && !(isPOId(c.id) && !S.po?.open));
   const qp = new URLSearchParams(location.search);
+  if (qp.get("po") !== null && S.po) S.mode = "po";
+  if (!S.po) S.mode = "ready";
+  if (S.mode === "po") {
+    S.color = S.po.variants[0]?.color;
+    const qsz = qp.get("ukuran");
+    if (qsz && S.po.open && variant(S.color, qsz)) S.size = qsz;
+    return;
+  }
+  if (!S.color || !S.variants.some((v) => v.color === S.color)) S.color = S.config.images && Object.keys(S.config.images)[0] || S.variants[0].color;
   const qc = qp.get("warna"), qs = qp.get("ukuran");
   if (qc && S.variants.some((v) => v.color === qc)) { S.color = qc; qp.delete("warna"); }
   if (qs) { const v = variant(S.color, qs); if (v && v.stock > 0) S.size = qs; qp.delete("ukuran"); }
 }
 
-const variant = (color, size) => S.variants.find((v) => v.color === color && v.size === size);
+const variant = (color, size) => pool().find((v) => v.color === color && v.size === size);
 const inCart = (id) => S.cart.filter((c) => c.id === id).reduce((s, c) => s + c.qty, 0);
 
 function renderShop() {
-  const c = S.config;
-  document.title = c.productName;
-  $("pname").textContent = c.productName;
+  const c = S.config, po = S.mode === "po" ? S.po : null;
+  const P = po || c;
+  $("ptabs").classList.toggle("hidden", !S.po);
+  if (S.po) $("ptabs").innerHTML =
+    `<button class="ptab" data-mode="ready" aria-pressed="${!po}">Kaos pendek<small>Ready stock · langsung kirim</small></button>` +
+    `<button class="ptab" data-mode="po" aria-pressed="${!!po}">Lengan panjang<small>${S.po.open ? "Pre-order · hitam" : "Pre-order ditutup"}</small></button>`;
+  document.title = P.productName;
+  $("pname").innerHTML = esc(P.productName) + (po ? ` <span class="po-badge">PRE-ORDER</span>` : "");
   const sel = S.size && variant(S.color, S.size);
-  $("pprice").textContent = rp(sel ? sel.price : c.price) + (sel ? ` · ukuran ${sel.size}` : "");
-  const extras = Object.entries(c.sizeSurcharge || {});
-  $("psurcharge").textContent = extras.length ? "Ukuran " + extras.map(([sz, n]) => `${sz} +${rp(n)}`).join(" · ") : "";
-  $("pdesc").textContent = c.description;
-  const sc = c.sizeChart;
+  $("pprice").textContent = rp(sel ? sel.price : P.price) + (sel ? ` · ukuran ${sel.size}` : "");
+  const extras = po ? [] : Object.entries(c.sizeSurcharge || {});
+  $("psurcharge").textContent = po ? `Ukuran ${po.sizes[0]}–${po.sizes[po.sizes.length - 1]}, harga sama semua ukuran` : extras.length ? "Ukuran " + extras.map(([sz, n]) => `${sz} +${rp(n)}`).join(" · ") : "";
+  $("poInfo").classList.toggle("hidden", !po);
+  if (po) $("poInfo").innerHTML = po.open
+    ? `<b>Pre-order dibuka sampai ${esc(poClose())}.</b> Bayar lunas di depan. Kaos diproduksi setelah PO ditutup dan dikirim <b>${esc(po.shipEstimate)}</b>.`
+    : `<b>Pre-order sudah ditutup</b> (${esc(poClose())}). Pantau Instagram ABG Siniar untuk info batch berikutnya.`;
+  $("pdesc").textContent = P.description;
+  const sc = P.sizeChart;
   $("sizechart").classList.toggle("hidden", !(sc && sc.rows));
   if (sc && sc.rows) {
     $("sizechartBody").innerHTML = `<table><thead><tr><th>Ukuran</th>${sc.columns.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
@@ -170,27 +202,33 @@ function renderShop() {
       `</tbody></table>`;
   }
 
-  const img = c.images?.[S.color];
-  $("photo").innerHTML = img ? `<img src="${esc(img)}" alt="${esc(c.productName)} ${esc(S.color)}">` : shirt(COLOR_HEX[S.color] || "#ccc");
+  const fill = COLOR_HEX[po ? po.color : S.color] || "#ccc";
+  const fallback = () => (po ? longShirt(fill) : shirt(fill));
+  const img = po ? po.image : c.images?.[S.color];
+  $("photo").innerHTML = img ? `<img src="${esc(img)}" alt="${esc(P.productName)} ${esc(po ? po.color : S.color)}">` : fallback();
   const im = $("photo").querySelector("img");
-  if (im) im.onerror = () => { $("photo").innerHTML = shirt(COLOR_HEX[S.color] || "#ccc"); };
+  if (im) im.onerror = () => { $("photo").innerHTML = fallback(); };
 
-  const colors = [...new Set(S.variants.map((v) => v.color))];
+  const colors = [...new Set(pool().map((v) => v.color))];
   $("colors").innerHTML = colors.map((col) => {
-    const any = S.variants.some((v) => v.color === col && v.stock > 0);
+    const any = pool().some((v) => v.color === col && stockOf(v) > 0) && (!po || po.open);
+    const name = po ? po.color : col;
     return `<button class="opt" data-color="${esc(col)}" aria-pressed="${col === S.color}">
-      <span class="swatch" style="background:${COLOR_HEX[col] || "#ccc"}"></span>${esc(col)}${any ? "" : "<small>Habis</small>"}</button>`;
+      <span class="swatch" style="background:${COLOR_HEX[name] || "#ccc"}"></span>${esc(name)}${any ? "" : po ? "<small>Ditutup</small>" : "<small>Habis</small>"}</button>`;
   }).join("");
 
-  const sizes = S.variants.filter((v) => v.color === S.color);
-  if (S.size && !(variant(S.color, S.size)?.stock > 0)) S.size = null;
+  const closed = po && !po.open;
+  const sizes = pool().filter((v) => v.color === S.color);
+  if (S.size && (closed || !(stockOf(variant(S.color, S.size) || { id:"", stock:0 }) > 0))) S.size = null;
   $("sizes").innerHTML = sizes.map((v) => {
-    const left = v.stock - inCart(v.id);
-    const extra = v.price > c.price ? `<small class="extra">+${Math.round((v.price - c.price) / 1000)}rb</small>` : "";
-    const label = extra + (v.stock <= 0 ? "<small>Habis</small>" : v.stock <= c.lowStock ? `<small>Sisa ${v.stock}</small>` : "");
-    return `<button class="opt" data-size="${esc(v.size)}" aria-pressed="${v.size === S.size}" ${v.stock <= 0 ? "disabled" : ""}>${esc(v.size)}${label}</button>`;
+    const st = stockOf(v), off = closed || st <= 0;
+    const extra = !po && v.price > c.price ? `<small class="extra">+${Math.round((v.price - c.price) / 1000)}rb</small>` : "";
+    const label = extra + (po ? "" : st <= 0 ? "<small>Habis</small>" : st <= c.lowStock ? `<small>Sisa ${st}</small>` : "");
+    return `<button class="opt" data-size="${esc(v.size)}" aria-pressed="${v.size === S.size}" ${off ? "disabled" : ""}>${esc(v.size)}${label}</button>`;
   }).join("");
   $("qty").textContent = S.qty;
+  $("add").disabled = !!closed;
+  $("add").textContent = po ? "Tambah ke keranjang (PO)" : "Tambah ke keranjang";
 
   const prevShip = $("shipping").value;
   const shipOpt = (s) => `<option value="${esc(s.id)}">${esc(s.label)}${s.tbd ? "" : " — " + (s.cost ? rp(s.cost) : "gratis")}</option>`;
@@ -205,18 +243,28 @@ function renderShop() {
 
 function renderCart() {
   $("cartBox").classList.toggle("hidden", !S.cart.length);
+  const cartPO = S.cart.some((c) => isPOId(c.id));
+  $("submit").textContent = cartPO ? "Buat pesanan pre-order" : "Buat pesanan";
   $("cart").innerHTML = S.cart.map((c, i) => {
-    const v = S.variants.find((x) => x.id === c.id);
-    return `<div class="cart-item"><div><b>${esc(v.color)} · ${esc(v.size)}</b><div class="muted">${c.qty} × ${rp(v.price)}</div></div>
+    const v = allVariants().find((x) => x.id === c.id);
+    const po = isPOId(v.id) ? ` <span class="po-badge">PO</span>` : "";
+    return `<div class="cart-item"><div><b>${esc(v.color)} · ${esc(v.size)}</b>${po}<div class="muted">${c.qty} × ${rp(v.price)}</div></div>
       <div style="text-align:right"><b>${rp(c.qty * v.price)}</b><br><button class="x" data-rm="${i}">hapus</button></div></div>`;
   }).join("");
-  const sub = S.cart.reduce((s, c) => s + c.qty * S.variants.find((x) => x.id === c.id).price, 0);
+  const sub = S.cart.reduce((s, c) => s + c.qty * allVariants().find((x) => x.id === c.id).price, 0);
   const ship = S.config.shipping.find((s) => s.id === $("shipping").value);
   $("sSub").textContent = rp(sub);
   $("sShip").textContent = ship ? (ship.tbd ? "dicek admin" : ship.cost ? rp(ship.cost) : "gratis") : "—";
 }
 
 document.addEventListener("click", (e) => {
+  const md = e.target.closest("[data-mode]");
+  if (md) {
+    S.mode = md.dataset.mode; S.size = null; S.qty = 1; $("addErr").textContent = "";
+    S.color = S.mode === "po" ? S.po.variants[0]?.color : (S.config.images && Object.keys(S.config.images)[0]) || S.variants[0].color;
+    history.replaceState(null, "", S.mode === "po" ? "?po" : location.pathname);
+    renderShop(); return;
+  }
   const col = e.target.closest("[data-color]");
   if (col) { S.color = col.dataset.color; S.qty = 1; renderShop(); return; }
   const sz = e.target.closest("[data-size]");
@@ -232,8 +280,14 @@ $("add").onclick = () => {
   $("addErr").textContent = "";
   if (!S.size) { $("addErr").textContent = "Pilih ukuran dulu."; return; }
   const v = variant(S.color, S.size);
+  if (S.cart.some((c) => isPOId(c.id) !== isPOId(v.id))) {
+    $("addErr").textContent = isPOId(v.id)
+      ? "Keranjang berisi kaos ready stock. Pre-order dipesan terpisah: selesaikan atau hapus dulu pesanan ready stock."
+      : "Keranjang berisi kaos pre-order. Ready stock dipesan terpisah: selesaikan atau hapus dulu pesanan pre-order.";
+    return;
+  }
   const want = inCart(v.id) + S.qty;
-  if (want > v.stock) { $("addErr").textContent = `Stok ${v.color} ${v.size} tinggal ${v.stock}.`; return; }
+  if (want > stockOf(v)) { $("addErr").textContent = `Stok ${v.color} ${v.size} tinggal ${v.stock}.`; return; }
   if (want > S.config.maxQtyPerVariant) { $("addErr").textContent = `Maksimal ${S.config.maxQtyPerVariant} pcs per varian.`; return; }
   const ex = S.cart.find((c) => c.id === v.id);
   ex ? (ex.qty += S.qty) : S.cart.push({ id: v.id, qty: S.qty });
@@ -260,7 +314,7 @@ $("form").onsubmit = async (e) => {
   } catch (err) {
     $("formErr").textContent = err.message;
     await loadStore().then(renderShop).catch(() => {});
-  } finally { btn.disabled = false; btn.textContent = "Buat pesanan"; }
+  } finally { btn.disabled = false; renderCart(); }
 };
 
 let timer;
@@ -277,13 +331,14 @@ async function showStatus(code) {
   const tbd = o.shipping_id === "cek-admin";
   const waText = tbd
     ? `Halo, saya pesan ${o.code}. Kota saya belum ada di daftar ongkir, mohon dicek ongkirnya ya.`
-    : `Halo, saya sudah transfer untuk pesanan ${o.code} sebesar ${rp(o.total)}. Berikut bukti transfernya:`;
+    : `Halo, saya sudah transfer untuk pesanan ${o.preorder ? "pre-order " : ""}${o.code} sebesar ${rp(o.total)}. Berikut bukti transfernya:`;
   const waLink = `https://wa.me/${c.adminWa}?text=${encodeURIComponent(waText)}`;
 
   let body = `
     <div><span class="badge b-${o.status}">${label}</span></div>
-    <h1>Pesanan ${esc(o.code)}</h1>
-    <p class="muted">${items}</p>`;
+    <h1>Pesanan ${esc(o.code)}${o.preorder ? ` <span class="po-badge">PRE-ORDER</span>` : ""}</h1>
+    <p class="muted">${items}</p>
+    ${o.preorder && ["pending", "paid"].includes(o.status) ? `<p class="muted" style="margin-top:-6px">Estimasi dikirim: <b>${esc(o.preorder.shipEstimate)}</b></p>` : ""}`;
 
   if (o.status === "pending") {
     body += `
@@ -299,6 +354,8 @@ async function showStatus(code) {
       <div class="notice">Bayar sebelum <b id="deadline"></b> (<span id="countdown"></span>). Lewat dari itu pesanan otomatis batal.</div>
     </div>
     <a class="btn wa" href="${waLink}" target="_blank" rel="noopener">${tbd ? "Tanya ongkir ke admin via WhatsApp" : "Kirim bukti transfer via WhatsApp"}</a>`;
+  } else if (o.status === "paid" && o.preorder) {
+    body += `<div class="card">Terima kasih! Pembayaran pre-order sudah kami terima. Kaos sedang diproduksi dan dikirim <b>${esc(o.preorder.shipEstimate)}</b>. Nomor resi akan muncul di halaman ini.</div>`;
   } else if (o.status === "paid") {
     body += `<div class="card">Terima kasih! Pembayaran sudah kami terima. Pesanan sedang dikemas dan nomor resi akan muncul di halaman ini.</div>`;
   } else if (o.status === "shipped") {

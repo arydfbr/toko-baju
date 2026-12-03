@@ -85,6 +85,23 @@
 
   <div class="display" aria-hidden="true" style="background:var(--yellow); border-top:3px solid var(--ink); border-bottom:3px solid var(--ink); overflow:hidden; white-space:nowrap; padding:14px 0; font-size:22px; letter-spacing:0.04em">READY STOCK ✱ LANGSUNG KIRIM ✱ S – 3XL ✱ PUTIH &amp; HITAM ✱ READY STOCK ✱ LANGSUNG KIRIM ✱ S – 3XL ✱ PUTIH &amp; HITAM ✱ READY STOCK ✱ LANGSUNG KIRIM ✱ S – 3XL ✱ PUTIH &amp; HITAM</div>
 
+  <section id="preorder" class="wrap hidden" style="padding-top:56px; padding-bottom:8px">
+    <div style="background:var(--ink); color:var(--ground); border:3px solid var(--ink); border-radius:28px; box-shadow:8px 8px 0 var(--yellow); padding:32px 28px; display:flex; flex-wrap:wrap; align-items:center; gap:28px">
+      <div style="flex:1 1 380px; min-width:0; display:flex; flex-direction:column; gap:12px">
+        <span class="eyebrow" style="color:var(--yellow)">PRE-ORDER · BARU</span>
+        <h2 class="display h2" id="poName" style="color:#fff; text-shadow:3px 3px 0 var(--red)">Croco Grandson Lengan Panjang</h2>
+        <p style="margin:0; font-size:17px; line-height:1.55; color:#e9e2d2" id="poText"></p>
+        <div id="poSizes" style="display:flex; flex-wrap:wrap; gap:8px"></div>
+        <div><a class="btn btn-yellow" href="/pesan?po">Ikut pre-order</a></div>
+      </div>
+      <div style="flex:0 1 240px; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px; background:#2a2a2a; border:2px solid #444; border-radius:20px; padding:20px">
+        <span style="font-size:13px; font-weight:800; letter-spacing:0.1em; color:#b9b3a6">PO DITUTUP DALAM</span>
+        <span class="display" id="poCountdown" style="font-size:34px; color:var(--yellow)">…</span>
+        <span id="poClose" style="font-size:13px; color:#b9b3a6; text-align:center"></span>
+      </div>
+    </div>
+  </section>
+
   <section id="stok" class="wrap" style="padding-top:64px; padding-bottom:24px; display:flex; flex-direction:column; gap:24px">
     <div style="display:flex; flex-direction:column; gap:8px">
       <span class="eyebrow">STOK TERSEDIA</span>
@@ -165,7 +182,23 @@
 <script>
 const rp = (n) => "Rp" + Number(n).toLocaleString("id-ID");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-fetch("/api/store").then((r) => r.json()).then(({ config: c, variants }) => {
+fetch("/api/store").then((r) => r.json()).then(({ config: c, variants, preorder: po }) => {
+  if (po && po.open) {
+    document.getElementById("preorder").classList.remove("hidden");
+    document.getElementById("poName").textContent = po.productName;
+    document.getElementById("poText").innerHTML = `Warna ${esc(po.color.toLowerCase())}, ukuran ${esc(po.sizes[0])}–${esc(po.sizes[po.sizes.length - 1])}, <b>${rp(po.price)}</b>. Bayar lunas di depan, dikirim <b>${esc(po.shipEstimate)}</b>.`;
+    document.getElementById("poSizes").innerHTML = po.sizes.map((sz) => `<a class="chip ok" href="/pesan?po&ukuran=${encodeURIComponent(sz)}"><b>${esc(sz)}</b><small>PO</small></a>`).join("");
+    const end = Date.parse(po.closeAt);
+    document.getElementById("poClose").textContent = new Date(end).toLocaleString("id-ID", { dateStyle:"long", timeStyle:"short", timeZone:"Asia/Jakarta" }) + " WIB";
+    const tick = () => {
+      const ms = end - Date.now();
+      if (ms <= 0) { document.getElementById("preorder").classList.add("hidden"); return; }
+      const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
+      document.getElementById("poCountdown").textContent = d ? `${d}h ${h}j ${m}m` : `${h}j ${m}m`;
+      setTimeout(tick, 30000);
+    };
+    tick();
+  }
   document.getElementById("waLink").href = `https://wa.me/${c.adminWa}?text=${encodeURIComponent("Halo admin ABG Siniar, saya mau tanya soal kaos " + c.productName + ".")}`;
   for (const color of ["Putih", "Hitam"]) {
     const box = document.getElementById("chips-" + color);
